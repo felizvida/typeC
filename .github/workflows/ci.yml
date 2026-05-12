@@ -29,11 +29,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Compile primary macOS inspector
-        run: python -m py_compile usb_cable_inspector.py
+      - name: Compile primary macOS tools
+        run: python -m py_compile usb_cable_inspector.py usb_cable_inspector_gui.py
 
       - name: Run primary macOS tests
-        run: python -m unittest test_usb_cable_inspector.py
+        run: python -m unittest test_usb_cable_inspector.py test_usb_cable_inspector_gui.py
 
   secondary-compatibility:
     name: Secondary compatibility (${{ matrix.os }})
@@ -58,7 +58,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Compile secondary scripts
-        run: python -m py_compile usb_cable_inspector.py windows_usb_cable_inspector.py
+        run: python -m py_compile usb_cable_inspector.py usb_cable_inspector_gui.py windows_usb_cable_inspector.py
 
       - name: Run secondary Windows helper tests
         run: python -m unittest test_windows_usb_cable_inspector.py

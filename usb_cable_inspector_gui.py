@@ -1,0 +1,768 @@
+#!/usr/bin/env python3
+"""
+Local browser GUI for the macOS-first typeC USB-C inspector.
+
+The web UI uses only Python's standard library. It serves a local dashboard and
+reuses usb_cable_inspector.py for all USB-C, USB-PD, Thunderbolt/USB4, and power
+inspection.
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import json
+import platform
+import sys
+import threading
+import traceback
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import usb_cable_inspector as inspector
+
+
+HTML = r"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>typeC USB-C Inspector</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --ink: #16202a;
+      --muted: #657282;
+      --border: #d8dee7;
+      --accent: #235fd6;
+      --good: #13734d;
+      --warn: #9a6700;
+      --bad: #b42318;
+      --shadow: 0 1px 2px rgba(22, 32, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      letter-spacing: 0;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 3;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    button, input {
+      font: inherit;
+      letter-spacing: 0;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      padding: 7px 10px;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button:disabled {
+      color: var(--muted);
+      cursor: wait;
+    }
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    input[type="number"] {
+      width: 58px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 7px;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(280px, 0.85fr) minmax(420px, 1.4fr);
+      grid-template-rows: auto 1fr;
+      gap: 14px;
+      padding: 14px;
+    }
+
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    .assessment {
+      grid-column: 1 / -1;
+      padding: 16px;
+    }
+
+    .assessment-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 750;
+      letter-spacing: 0;
+    }
+
+    .timestamp {
+      color: var(--muted);
+      font-size: 12px;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: #e8edf7;
+      color: #24324a;
+      margin-bottom: 10px;
+    }
+
+    .badge.strong { background: #dff3e9; color: var(--good); }
+    .badge.medium { background: #e7efff; color: var(--accent); }
+    .badge.low { background: #fff2cc; color: var(--warn); }
+    .badge.none { background: #fde8e6; color: var(--bad); }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .summary-block h3,
+    .ports h3,
+    .detail h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    li + li { margin-top: 5px; }
+
+    .empty {
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .ports {
+      padding: 12px;
+      min-height: 440px;
+    }
+
+    .port-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .port-row {
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 8px;
+      padding: 10px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .port-row.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(35, 95, 214, 0.12);
+    }
+
+    .port-title {
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .port-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .state {
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .state.connected,
+    .state.usb-device { color: var(--good); }
+
+    .detail {
+      padding: 12px;
+      min-height: 440px;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    pre {
+      margin: 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fbfcfe;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: 0;
+    }
+
+    footer {
+      padding: 0 14px 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .status {
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 860px) {
+      header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .toolbar {
+        justify-content: flex-start;
+      }
+
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>typeC USB-C Inspector</h1>
+    <div class="toolbar">
+      <button class="primary" id="refresh">Refresh</button>
+      <label><input type="checkbox" id="auto"> Auto</label>
+      <label>Every <input type="number" id="interval" min="1" max="30" value="2"> s</label>
+      <label><input type="checkbox" id="raw"> Raw</label>
+      <button id="export">Export JSON</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="assessment">
+      <div class="assessment-head">
+        <div>
+          <h2 id="headline">Loading...</h2>
+          <div id="confidence" class="badge">unknown</div>
+        </div>
+        <div id="timestamp" class="timestamp"></div>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-block">
+          <h3>Evidence</h3>
+          <ul id="signals"></ul>
+        </div>
+        <div class="summary-block">
+          <h3>Limitations</h3>
+          <ul id="limitations"></ul>
+        </div>
+        <div class="summary-block">
+          <h3>Recommendation</h3>
+          <p id="recommendation" class="empty"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="ports">
+      <h3>Ports</h3>
+      <div id="ports" class="port-list"></div>
+    </section>
+
+    <section class="detail">
+      <h3>Port Detail</h3>
+      <pre id="detail">Select a port.</pre>
+    </section>
+  </main>
+
+  <footer>
+    <span id="status" class="status">Ready</span>
+  </footer>
+
+  <script>
+    const state = {
+      payload: null,
+      selectedPort: 0,
+      timer: null,
+      refreshing: false
+    };
+
+    const el = {
+      refresh: document.getElementById("refresh"),
+      auto: document.getElementById("auto"),
+      interval: document.getElementById("interval"),
+      raw: document.getElementById("raw"),
+      exportButton: document.getElementById("export"),
+      headline: document.getElementById("headline"),
+      confidence: document.getElementById("confidence"),
+      timestamp: document.getElementById("timestamp"),
+      signals: document.getElementById("signals"),
+      limitations: document.getElementById("limitations"),
+      recommendation: document.getElementById("recommendation"),
+      ports: document.getElementById("ports"),
+      detail: document.getElementById("detail"),
+      status: document.getElementById("status")
+    };
+
+    function setStatus(text) {
+      el.status.textContent = text;
+    }
+
+    function renderList(target, items) {
+      target.textContent = "";
+      if (!items || items.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "None";
+        target.replaceWith(empty);
+        empty.id = target.id;
+        el[target.id] = empty;
+        return;
+      }
+      if (target.tagName !== "UL") {
+        const list = document.createElement("ul");
+        list.id = target.id;
+        target.replaceWith(list);
+        target = list;
+        el[target.id] = list;
+      }
+      for (const item of items) {
+        const li = document.createElement("li");
+        li.textContent = item;
+        target.appendChild(li);
+      }
+    }
+
+    function render(payload) {
+      state.payload = payload;
+      const view = payload.view;
+      el.headline.textContent = view.headline;
+      el.confidence.textContent = view.confidence;
+      el.confidence.className = `badge ${view.confidence}`;
+      el.timestamp.textContent = view.timestamp;
+      renderList(el.signals, view.signals);
+      renderList(el.limitations, view.limitations);
+      el.recommendation.textContent = view.recommendation || "None";
+
+      el.ports.textContent = "";
+      view.ports.forEach((port, index) => {
+        const button = document.createElement("button");
+        button.className = "port-row" + (index === state.selectedPort ? " active" : "");
+        button.type = "button";
+        button.addEventListener("click", () => selectPort(index));
+
+        const title = document.createElement("div");
+        title.className = "port-title";
+        title.textContent = port.label;
+
+        const meta = document.createElement("div");
+        meta.className = "port-meta";
+        const status = document.createElement("span");
+        status.className = `state ${port.state.toLowerCase().replaceAll(" ", "-")}`;
+        status.textContent = port.state;
+        const evidence = document.createElement("span");
+        evidence.textContent = port.evidence;
+        meta.append(status, evidence);
+        button.append(title, meta);
+        el.ports.appendChild(button);
+      });
+
+      if (view.ports.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No USB-C ports reported.";
+        el.ports.appendChild(empty);
+        el.detail.textContent = "No port detail is available.";
+      } else {
+        if (state.selectedPort >= view.ports.length) state.selectedPort = 0;
+        selectPort(state.selectedPort, false);
+      }
+    }
+
+    function selectPort(index, rerender = true) {
+      state.selectedPort = index;
+      if (!state.payload) return;
+      const port = state.payload.view.ports[index];
+      el.detail.textContent = port ? port.detail : "No port detail is available.";
+      if (rerender) render(state.payload);
+    }
+
+    async function refresh() {
+      if (state.refreshing) return;
+      state.refreshing = true;
+      el.refresh.disabled = true;
+      setStatus("Refreshing...");
+      const started = performance.now();
+      try {
+        const raw = el.raw.checked ? "1" : "0";
+        const response = await fetch(`/api/snapshot?raw=${raw}`, { cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Refresh failed");
+        render(payload);
+        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+        setStatus(`Updated in ${elapsed}s`);
+      } catch (error) {
+        setStatus(error.message);
+        el.detail.textContent = error.stack || String(error);
+      } finally {
+        state.refreshing = false;
+        el.refresh.disabled = false;
+      }
+    }
+
+    function configureAutoRefresh() {
+      if (state.timer) {
+        clearInterval(state.timer);
+        state.timer = null;
+      }
+      if (!el.auto.checked) return;
+      const seconds = Math.max(1, Number.parseInt(el.interval.value || "2", 10));
+      state.timer = setInterval(refresh, seconds * 1000);
+    }
+
+    function exportJson() {
+      if (!state.payload) return;
+      const blob = new Blob([JSON.stringify(state.payload.snapshot, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const stamp = (state.payload.view.timestamp || "snapshot").replaceAll(":", "-");
+      a.href = url;
+      a.download = `typeC-${stamp}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    el.refresh.addEventListener("click", refresh);
+    el.auto.addEventListener("change", configureAutoRefresh);
+    el.interval.addEventListener("change", configureAutoRefresh);
+    el.raw.addEventListener("change", refresh);
+    el.exportButton.addEventListener("click", exportJson);
+
+    refresh();
+  </script>
+</body>
+</html>
+"""
+
+
+def build_view_model(snapshot: dict[str, Any]) -> dict[str, Any]:
+    summary = snapshot.get("capacity_summary") or {}
+    ports = sorted(
+        snapshot.get("ports", []) or [],
+        key=lambda port: port.get("port_number") if isinstance(port.get("port_number"), int) else 999,
+    )
+    return {
+        "timestamp": str(snapshot.get("timestamp", "unknown time")),
+        "headline": capacity_headline(summary),
+        "confidence": str(summary.get("confidence", "unknown")),
+        "signals": [str(item) for item in summary.get("signals", [])],
+        "limitations": [str(item) for item in summary.get("limitations", [])],
+        "recommendation": summary.get("recommendation"),
+        "ports": [build_port_view_model(port) for port in ports],
+        "warnings": [str(item) for item in snapshot.get("warnings", [])],
+        "note": str(snapshot.get("note", "")),
+    }
+
+
+def capacity_headline(summary: dict[str, Any]) -> str:
+    confidence = summary.get("confidence")
+    if summary.get("has_cable_e_marker"):
+        return "Cable identity is visible"
+    if confidence == "medium":
+        return "Observed capability is available"
+    if confidence == "low":
+        return "Connection detected with limited evidence"
+    if confidence == "none":
+        return "No active USB-C cable evidence"
+    return "USB-C assessment"
+
+
+def build_port_view_model(port: dict[str, Any]) -> dict[str, str]:
+    title = port.get("description") or f"Port {port.get('port_number', '?')}"
+    number = port.get("port_number")
+    label = f"Port {number}: {title}" if number is not None else str(title)
+    return {
+        "label": label,
+        "state": port_state(port),
+        "evidence": port_evidence(port),
+        "detail": inspector.format_port(port),
+    }
+
+
+def port_state(port: dict[str, Any]) -> str:
+    assessment = port.get("capacity_assessment") or {}
+    if port.get("connected") or port.get("connection_active") or assessment.get("status") == "connected":
+        return "Connected"
+    if port.get("usb_devices"):
+        return "USB device"
+    return "No connection"
+
+
+def port_evidence(port: dict[str, Any]) -> str:
+    parts: list[str] = []
+    assessment = port.get("capacity_assessment") or {}
+
+    if assessment.get("has_cable_e_marker"):
+        parts.append("e-marker")
+
+    speed = assessment.get("observed_fastest_usb_link")
+    if isinstance(speed, dict):
+        name = speed.get("name")
+        rate = speed.get("rate")
+        if name and rate:
+            parts.append(f"{name} {rate}")
+        elif name:
+            parts.append(str(name))
+
+    power = assessment.get("observed_best_power_source_option")
+    if isinstance(power, dict) and power.get("max_power_mw"):
+        parts.append(f"{power['max_power_mw'] / 1000:g} W")
+
+    transports = port.get("active_transports") or []
+    if "DisplayPort" in transports:
+        parts.append("DisplayPort")
+    if port.get("usb_superspeed_active") and not speed:
+        parts.append("SuperSpeed lanes")
+
+    if not parts:
+        signals = assessment.get("signals") or []
+        if signals:
+            return str(signals[0])
+        return "No evidence yet"
+    return " | ".join(parts)
+
+
+def format_overall_text(model: dict[str, Any]) -> str:
+    lines = [
+        model["headline"],
+        f"Confidence: {model['confidence']}",
+        "",
+    ]
+    if model.get("signals"):
+        lines.append("Evidence")
+        lines.extend(f"- {signal}" for signal in model["signals"])
+        lines.append("")
+    if model.get("limitations"):
+        lines.append("Limitations")
+        lines.extend(f"- {limitation}" for limitation in model["limitations"])
+        lines.append("")
+    if model.get("recommendation"):
+        lines.append("Recommendation")
+        lines.append(str(model["recommendation"]))
+        lines.append("")
+    if model.get("warnings"):
+        lines.append("Warnings")
+        lines.extend(f"- {warning}" for warning in model["warnings"])
+        lines.append("")
+    if model.get("note"):
+        lines.append("Note")
+        lines.append(model["note"])
+    return "\n".join(lines).strip()
+
+
+def parse_bool(values: list[str] | None) -> bool:
+    if not values:
+        return False
+    return values[0].lower() in {"1", "true", "yes", "on"}
+
+
+def make_payload(include_raw: bool = False) -> dict[str, Any]:
+    snapshot = inspector.collect_snapshot(include_raw=include_raw)
+    return {
+        "snapshot": snapshot,
+        "view": build_view_model(snapshot),
+    }
+
+
+class TypeCRequestHandler(BaseHTTPRequestHandler):
+    server_version = "typeC-gui/0.2"
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/":
+            self.send_html(HTML)
+        elif parsed.path == "/api/snapshot":
+            self.send_snapshot(parsed.query)
+        elif parsed.path == "/api/health":
+            self.send_json({"ok": True})
+        elif parsed.path == "/favicon.ico":
+            self.send_empty()
+        else:
+            self.send_json({"error": "Not found"}, status=404)
+
+    def send_snapshot(self, query: str) -> None:
+        params = urllib.parse.parse_qs(query)
+        include_raw = parse_bool(params.get("raw"))
+        try:
+            payload = make_payload(include_raw=include_raw)
+        except Exception as exc:  # pragma: no cover - defensive server boundary
+            self.send_json(
+                {
+                    "error": "".join(traceback.format_exception_only(type(exc), exc)).strip(),
+                    "traceback": traceback.format_exc(),
+                },
+                status=500,
+            )
+            return
+        self.send_json(payload)
+
+    def send_html(self, html: str) -> None:
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json(self, payload: dict[str, Any], status: int = 200) -> None:
+        body = json.dumps(payload, indent=2, sort_keys=True).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_empty(self) -> None:
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def log_message(self, _format: str, *_args: Any) -> None:
+        return
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Open the local typeC USB-C inspector GUI.")
+    parser.add_argument("--host", default="127.0.0.1", help="Host for the local GUI server.")
+    parser.add_argument("--port", type=int, default=8765, help="Port for the local GUI server.")
+    parser.add_argument("--no-open", action="store_true", help="Do not open the browser automatically.")
+    return parser
+
+
+def create_server(host: str, port: int) -> ThreadingHTTPServer:
+    try:
+        return ThreadingHTTPServer((host, port), TypeCRequestHandler)
+    except OSError as exc:
+        if port != 0 and exc.errno == errno.EADDRINUSE:
+            return ThreadingHTTPServer((host, 0), TypeCRequestHandler)
+        raise
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if platform.system() != "Darwin":
+        print("The GUI is macOS-focused. On Windows, use windows_usb_cable_inspector.py.", file=sys.stderr)
+        return 2
+
+    server = create_server(args.host, args.port)
+    host, port = server.server_address[:2]
+    url = f"http://{host}:{port}/"
+    print(f"typeC GUI running at {url}")
+    if args.port != 0 and port != args.port:
+        print(f"Port {args.port} was busy, so typeC picked {port} instead.")
+    print("Press Ctrl-C to stop.")
+
+    if not args.no_open:
+        threading.Timer(0.4, webbrowser.open, args=(url,)).start()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

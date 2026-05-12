@@ -1,6 +1,6 @@
-# typeC: macOS USB-C Cable Inspector
+# typeC: macOS USB-C Inspector
 
-`typeC` is a macOS-first, no-dependency command-line tool for inspecting what a USB-C cable or connected USB-C setup is actually negotiating with a Mac.
+`typeC` is a macOS-first, no-dependency tool for inspecting what a USB-C cable or connected USB-C setup is actually negotiating with a Mac. The recommended interface is an informative local browser GUI, with the CLI kept as the underlying engine and advanced fallback.
 
 The Windows implementation is included and useful, but it is best-effort. When Windows cannot expose the same USB-C or USB-PD details as macOS, the project documents the gap and reports the strongest observed evidence available instead of forcing feature parity.
 
@@ -14,9 +14,28 @@ The Windows implementation is included and useful, but it is best-effort. When W
 
 Both tools separate **observed negotiated capability** from **true cable maximum rating**. That distinction matters because many passive USB-C cables do not identify themselves to the operating system.
 
-## macOS Primary Tool
+## macOS GUI
 
-The macOS inspector combines:
+Run the GUI:
+
+```bash
+python3 usb_cable_inspector_gui.py
+```
+
+Or double-click `typeC.command` from Finder.
+
+The GUI opens a local `127.0.0.1` browser dashboard with:
+
+- Overall confidence, evidence, limitations, and recommendation
+- Port-by-port connection state
+- Observed USB link speed, power options, DisplayPort activity, and e-marker visibility
+- Detailed per-port evidence
+- Auto-refresh for plug/unplug checks
+- JSON export for debugging or sharing
+
+## macOS Engine
+
+The macOS inspector engine combines:
 
 - `system_profiler` USB, Thunderbolt/USB4, and power data
 - `ioreg` USB-C port state from AppleHPM/IOAccessory
@@ -25,7 +44,7 @@ The macOS inspector combines:
 - A top-level capacity summary with confidence, evidence, limitations, and a recommended next step
 - A watch mode for plug/unplug comparisons
 
-Run a one-time macOS report:
+Run a one-time CLI report:
 
 ```bash
 python3 usb_cable_inspector.py
@@ -49,7 +68,7 @@ Include raw `ioreg` properties for deeper debugging:
 python3 usb_cable_inspector.py --json --raw
 ```
 
-On macOS, the report includes:
+On macOS, the GUI and CLI report:
 
 - Overall confidence for the current cable/setup assessment
 - Whether each USB-C port is connected
@@ -110,12 +129,12 @@ python3 -m unittest
 For macOS-only validation:
 
 ```bash
-python3 -m unittest test_usb_cable_inspector.py
+python3 -m unittest test_usb_cable_inspector.py test_usb_cable_inspector_gui.py
 ```
 
 ## CI/CD
 
-GitHub Actions runs macOS primary validation on every push to `main` and on pull requests. The macOS job compiles the macOS inspector and runs the macOS test suite on Python 3.11 and 3.12.
+GitHub Actions runs macOS primary validation on every push to `main` and on pull requests. The macOS job compiles the GUI and inspector engine, then runs the macOS test suite on Python 3.11 and 3.12.
 
 Secondary compatibility jobs compile both scripts and run the Windows helper tests on Linux and Windows. Those checks are intentionally non-blocking.
 

@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.playwright-mcp/
 .coverage
 dist/
 build/
@@ -11,4 +12,3 @@ build/
 .DS_Store
 .idea/
 .vscode/
-
