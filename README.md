@@ -2,14 +2,15 @@
 
 `typeC` is a macOS-first, no-dependency command-line tool for inspecting what a USB-C cable or connected USB-C setup is actually negotiating with a Mac.
 
-The Windows implementation is included as a secondary companion for observed USB topology and link-speed checks. It is useful, but it is not the primary product surface because generic Windows desktop APIs do not reliably expose USB-C Power Delivery cable e-marker data.
+The Windows implementation is included and useful, but it is best-effort. When Windows cannot expose the same USB-C or USB-PD details as macOS, the project documents the gap and reports the strongest observed evidence available instead of forcing feature parity.
 
-## Project Priority
+## Platform Policy
 
 - **Primary:** `usb_cable_inspector.py` on macOS.
-- **Secondary:** `windows_usb_cable_inspector.py` on Windows.
+- **Best-effort:** `windows_usb_cable_inspector.py` on Windows.
 - **Release gate:** macOS validation.
 - **Compatibility checks:** Windows helper tests and script compilation run in CI as secondary, non-blocking checks.
+- **Parity rule:** macOS drives the feature set. Windows can lag, differ, or omit features when the OS APIs do not expose equivalent data, as long as the limitation is documented.
 
 Both tools separate **observed negotiated capability** from **true cable maximum rating**. That distinction matters because many passive USB-C cables do not identify themselves to the operating system.
 
@@ -87,7 +88,7 @@ The Windows companion reports:
 - Device VID/PID and USB descriptor version
 - PnP friendly names and related USB-C/USB4/Thunderbolt devices when visible
 
-Windows support is intentionally secondary. It is strongest for observed USB data speed, topology, and device identity. True cable wattage/speed rating still requires e-marker data, a vendor-specific driver path, or a dedicated cable tester.
+Windows support is best-effort rather than feature-parity-driven. It is strongest for observed USB data speed, topology, and device identity. True cable wattage/speed rating still requires e-marker data, a vendor-specific driver path, or a dedicated cable tester.
 
 ## Important Limitation
 

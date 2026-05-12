@@ -2,12 +2,12 @@
 """
 Inspect USB devices and observed USB link capacity on Windows.
 
-This is the secondary companion to the macOS-first inspector. Windows exposes
-USB topology through hub DeviceIoControl requests, but it does not consistently
-expose USB-C Power Delivery cable e-marker data to normal desktop applications.
-This tool therefore reports observed/negotiated USB capability and labels true
-cable maximum ratings as unavailable unless the OS or vendor drivers expose
-enough data in PnP metadata.
+This is the best-effort Windows companion to the macOS-first inspector. Windows
+exposes USB topology through hub DeviceIoControl requests, but it does not
+consistently expose USB-C Power Delivery cable e-marker data to normal desktop
+applications. This tool therefore reports observed/negotiated USB capability
+and labels true cable maximum ratings as unavailable unless the OS or vendor
+drivers expose enough data in PnP metadata.
 """
 
 from __future__ import annotations
