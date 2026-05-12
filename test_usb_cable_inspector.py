@@ -63,6 +63,51 @@ class IoregParsingTests(unittest.TestCase):
         )
         self.assertEqual(inspector.filter_system_profiler_warnings(stderr), ["real warning"])
 
+    def test_macos_capacity_summary_prefers_cable_marker(self):
+        ports = [
+            {
+                "port_number": 1,
+                "connected": True,
+                "description": "Left USB-C",
+                "pd_components": [
+                    {
+                        "kind": "cable_e_marker",
+                        "address": "SOP'",
+                        "vendor_id": "0x2109",
+                        "product_id": "0x0103",
+                        "raw_vdos": ["0x0921006c", "0x8a030000", "0x01000301", "0x39000000"],
+                    }
+                ],
+                "usb_devices": [
+                    {
+                        "name": "External SSD",
+                        "usb_speed": {"code": 4, "name": "SuperSpeedPlus", "rate": "10 Gb/s or faster"},
+                    }
+                ],
+                "power_sources": [
+                    {
+                        "name": "USB-C Power",
+                        "options": [{"max_power_mw": 60000, "voltage_mv": 20000, "max_current_ma": 3000}],
+                    }
+                ],
+                "capacity_assessment": {"status": "connected"},
+            }
+        ]
+
+        summary = inspector.summarize_macos_capacity(ports)
+
+        self.assertEqual(summary["confidence"], "strong")
+        self.assertTrue(summary["has_cable_e_marker"])
+        self.assertEqual(summary["observed_fastest_usb_link"]["device"]["name"], "External SSD")
+        self.assertEqual(summary["observed_best_power_option"]["power_option"]["max_power_mw"], 60000)
+
+    def test_macos_capacity_summary_reports_empty_state(self):
+        summary = inspector.summarize_macos_capacity([])
+
+        self.assertEqual(summary["confidence"], "none")
+        self.assertFalse(summary["has_cable_e_marker"])
+        self.assertIn("No active USB-C connection", summary["signals"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

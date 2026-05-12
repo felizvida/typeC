@@ -676,6 +676,186 @@ def attach_related_data(
         port["capacity_assessment"] = assess_port_capacity(port)
 
 
+def summarize_macos_capacity(ports: list[dict[str, Any]]) -> dict[str, Any]:
+    connected_ports = [port for port in ports if port_is_connected(port)]
+    cable_markers = find_cable_markers(ports)
+    fastest = fastest_port_usb_link(ports)
+    best_power = best_port_power_option(ports)
+    active_tb = [
+        port
+        for port in ports
+        if (port.get("thunderbolt_usb4") or {}).get("status") not in (None, "receptacle_no_devices_connected")
+    ]
+    active_displayport = [
+        port for port in ports if "DisplayPort" in (port.get("active_transports") or [])
+    ]
+
+    signals: list[str] = []
+    limitations: list[str] = []
+
+    if not ports:
+        limitations.append("No Apple USB-C controller port records were found in IORegistry.")
+    if not connected_ports:
+        signals.append("No active USB-C connection is currently visible to macOS.")
+    if cable_markers:
+        port_numbers = sorted(
+            {marker["port_number"] for marker in cable_markers if marker.get("port_number") is not None}
+        )
+        port_label = ", ".join(str(number) for number in port_numbers) if port_numbers else "an unknown port"
+        signals.append(
+            f"Cable e-marker identity is exposed on port(s) {port_label}; this is the strongest OS-visible cable evidence."
+        )
+    else:
+        limitations.append(
+            "No cable e-marker VDOs were exposed, so true maximum speed and wattage remain inferred from observed behavior."
+        )
+    if fastest:
+        link = fastest["usb_link"]
+        device = fastest.get("device") or {}
+        signals.append(
+            "Fastest observed USB link: "
+            f"{link.get('name')} ({link.get('rate')})"
+            f" on port {fastest.get('port_number')} via {device.get('name', 'USB device')}."
+        )
+    if best_power:
+        option = best_power["power_option"]
+        signals.append(
+            "Best exposed power option: "
+            f"{option.get('max_power_mw', 0) / 1000:g} W "
+            f"on port {best_power.get('port_number')}."
+        )
+    if active_tb:
+        labels = ", ".join(str(port.get("port_number")) for port in active_tb if port.get("port_number") is not None)
+        signals.append(f"Thunderbolt/USB4 activity is visible on port(s) {labels or 'unknown'}.")
+    if active_displayport:
+        labels = ", ".join(
+            str(port.get("port_number")) for port in active_displayport if port.get("port_number") is not None
+        )
+        signals.append(f"DisplayPort alternate mode is active on port(s) {labels or 'unknown'}.")
+
+    if cable_markers:
+        confidence = "strong"
+        recommendation = "Use the raw VDOs for exact cable identity verification if you need a spec-level answer."
+    elif fastest or best_power or active_tb or active_displayport:
+        confidence = "medium"
+        recommendation = (
+            "This is a negotiated-capability result; use an e-marked cable path or hardware cable tester "
+            "for a guaranteed maximum rating."
+        )
+    elif connected_ports:
+        confidence = "low"
+        recommendation = "Connect the far end to a charger, dock, display, SSD, hub, or phone and rerun with --watch."
+    else:
+        confidence = "none"
+        recommendation = "Plug in the cable and connect the far end to a real device or charger, then rerun the report."
+
+    return compact_none(
+        {
+            "platform_focus": "macOS primary",
+            "confidence": confidence,
+            "connected_port_count": len(connected_ports),
+            "has_cable_e_marker": bool(cable_markers),
+            "cable_e_markers": cable_markers,
+            "observed_fastest_usb_link": fastest,
+            "observed_best_power_option": best_power,
+            "signals": signals,
+            "limitations": limitations,
+            "recommendation": recommendation,
+        }
+    )
+
+
+def port_is_connected(port: dict[str, Any]) -> bool:
+    assessment = port.get("capacity_assessment") or {}
+    return bool(
+        port.get("connected")
+        or port.get("connection_active")
+        or port.get("usb_devices")
+        or assessment.get("status") == "connected"
+    )
+
+
+def find_cable_markers(ports: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    markers: list[dict[str, Any]] = []
+    for port in ports:
+        for component in port.get("pd_components", []) or []:
+            if component.get("kind") != "cable_e_marker":
+                continue
+            marker = compact_none(
+                {
+                    "port_number": port.get("port_number"),
+                    "address": component.get("address"),
+                    "vendor_id": component.get("vendor_id"),
+                    "product_id": component.get("product_id"),
+                    "bcd_device": component.get("bcd_device"),
+                    "specification_revision": component.get("specification_revision"),
+                    "raw_vdos": component.get("raw_vdos"),
+                    "cable_vdo_decode": component.get("cable_vdo_decode"),
+                }
+            )
+            markers.append(marker)
+    return markers
+
+
+def fastest_port_usb_link(ports: list[dict[str, Any]]) -> dict[str, Any] | None:
+    best: dict[str, Any] | None = None
+    best_score = -1
+    for port in ports:
+        for device in port.get("usb_devices", []) or []:
+            speed = device.get("usb_speed")
+            if not isinstance(speed, dict):
+                continue
+            score = usb_speed_score(speed)
+            if score <= best_score:
+                continue
+            best_score = score
+            best = compact_none(
+                {
+                    "port_number": port.get("port_number"),
+                    "port_description": port.get("description"),
+                    "usb_link": speed,
+                    "device": compact_none(
+                        {
+                            "name": device.get("name"),
+                            "manufacturer": device.get("manufacturer"),
+                            "vendor_id": device.get("vendor_id"),
+                            "product_id": device.get("product_id"),
+                            "location_id": device.get("location_id"),
+                        }
+                    ),
+                }
+            )
+    return best
+
+
+def usb_speed_score(speed: dict[str, Any]) -> int:
+    code = speed.get("code")
+    if isinstance(code, int):
+        return code
+    return -1
+
+
+def best_port_power_option(ports: list[dict[str, Any]]) -> dict[str, Any] | None:
+    best: dict[str, Any] | None = None
+    best_power = -1
+    for port in ports:
+        for source in port.get("power_sources", []) or []:
+            for option in source.get("options", []) or []:
+                power = option.get("max_power_mw", 0)
+                if power <= best_power:
+                    continue
+                best_power = power
+                best = compact_none(
+                    {
+                        "port_number": port.get("port_number"),
+                        "port_description": port.get("description"),
+                        "source": source.get("name"),
+                        "power_option": dict(option),
+                    }
+                )
+    return best
+
+
 def assess_port_capacity(port: dict[str, Any]) -> dict[str, Any]:
     connected = bool(port.get("connected") or port.get("connection_active"))
     devices = port.get("usb_devices", [])
@@ -779,6 +959,7 @@ def collect_snapshot(include_raw: bool = False) -> dict[str, Any]:
     thunderbolt_ports = collect_thunderbolt_ports(profiler)
 
     attach_related_data(ports, usb_devices, cc_components, power_sources, thunderbolt_ports)
+    capacity_summary = summarize_macos_capacity(ports)
 
     return {
         "timestamp": dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds"),
@@ -787,6 +968,7 @@ def collect_snapshot(include_raw: bool = False) -> dict[str, Any]:
             "release": platform.release(),
             "machine": platform.machine(),
         },
+        "capacity_summary": capacity_summary,
         "ports": ports,
         "usb_devices": usb_devices,
         "warnings": dedupe(warnings),
@@ -881,6 +1063,10 @@ def print_human_snapshot(snapshot: dict[str, Any], only_ports: set[int] | None =
     print(f"USB-C Cable Inspector - {snapshot['timestamp']}")
     print()
 
+    if only_ports is None:
+        print_capacity_summary(snapshot.get("capacity_summary") or {})
+        print()
+
     ports = snapshot.get("ports", [])
     if only_ports is not None:
         ports = [port for port in ports if port.get("port_number") in only_ports]
@@ -899,6 +1085,18 @@ def print_human_snapshot(snapshot: dict[str, Any], only_ports: set[int] | None =
 
     print("Note:")
     print(f"  {snapshot['note']}")
+
+
+def print_capacity_summary(summary: dict[str, Any]) -> None:
+    print("Overall Assessment")
+    print("------------------")
+    print(f"Confidence: {summary.get('confidence', 'unknown')}")
+    for signal in summary.get("signals", []):
+        print(f"- {signal}")
+    for limitation in summary.get("limitations", []):
+        print(f"- Limitation: {limitation}")
+    if summary.get("recommendation"):
+        print(f"Recommendation: {summary['recommendation']}")
 
 
 def format_port(port: dict[str, Any]) -> str:
