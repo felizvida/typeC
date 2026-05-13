@@ -1,14 +1,13 @@
-# typeC v0.3.0
+# typeC v0.3.1
 
-Packaged macOS app release for `typeC`.
+Cable-detection wording fix for `typeC`.
 
 ## Highlights
 
-- Publishes a CI-built macOS `.dmg` and `.app.zip` release artifact so common users do not need Python or Terminal.
-- Adds a repeatable `scripts/build_macos_app.sh` packaging path using PyInstaller.
-- Adds a GUI Quit button and packaged-app idle timeout so the local dashboard server can exit cleanly.
-- Updates CI/CD to validate macOS app packaging before release.
-- Keeps Windows support best-effort and secondary.
+- Clarifies the common case where macOS detects a connected phone, dock, SSD, or charger through the cable, but does not expose the cable's own e-marker identity.
+- Updates the GUI headline to report **connection detected; cable identity hidden** instead of leaving users to infer whether anything was detected.
+- Updates the CLI summary with an explicit "USB-C connection is visible" signal when cable identity is hidden.
+- Renames the low-level active-cable field in port details to avoid implying that no cable is plugged in.
 
 ## Known Limitations
 

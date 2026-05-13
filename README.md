@@ -125,6 +125,8 @@ Windows support is best-effort rather than feature-parity-driven. It is stronges
 
 macOS and Windows often cannot identify a passive USB-C cable when only one end is plugged into the computer. Many cables do not enumerate as USB devices, and a passive non-e-marked cable may expose no cable identity at all.
 
+If the app says **connection detected; cable identity hidden**, the Mac is seeing something through the cable, but macOS is not exposing the cable's own e-marker identity. In that case, typeC can report the negotiated behavior it observes, such as a phone connected at 480 Mb/s or an SSD connected at 10 Gb/s, but it cannot prove the cable's printed maximum rating.
+
 The tools therefore separate:
 
 - **Observed negotiated capability:** what is active right now, such as a 10 Gb/s USB link or a 20 V / 3 A power option.

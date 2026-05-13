@@ -9,6 +9,7 @@ class UsbCableInspectorGuiModelTests(unittest.TestCase):
             "timestamp": "2026-05-12T10:00:00-04:00",
             "capacity_summary": {
                 "confidence": "medium",
+                "connected_port_count": 1,
                 "signals": ["Fastest observed USB link: SuperSpeed (5 Gb/s) on port 2 via SSD."],
                 "limitations": ["No cable e-marker VDOs were exposed."],
                 "recommendation": "Connect an e-marked cable for a guaranteed maximum rating.",
@@ -42,10 +43,11 @@ class UsbCableInspectorGuiModelTests(unittest.TestCase):
         model = gui.build_view_model(snapshot)
         text = gui.format_overall_text(model)
 
-        self.assertEqual(model["headline"], "Observed capability is available")
+        self.assertEqual(model["headline"], "Connection detected; cable identity hidden")
         self.assertEqual(model["confidence"], "medium")
         self.assertEqual(model["ports"][0]["state"], "Connected")
         self.assertIn("SuperSpeed 5 Gb/s", model["ports"][0]["evidence"])
+        self.assertIn("cable identity hidden", model["ports"][0]["evidence"])
         self.assertIn("Recommendation", text)
 
     def test_capacity_headline_reports_cable_identity(self):

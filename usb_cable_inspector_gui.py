@@ -582,6 +582,8 @@ def capacity_headline(summary: dict[str, Any]) -> str:
     confidence = summary.get("confidence")
     if summary.get("has_cable_e_marker"):
         return "Cable identity is visible"
+    if summary.get("connected_port_count", 0) > 0:
+        return "Connection detected; cable identity hidden"
     if confidence == "medium":
         return "Observed capability is available"
     if confidence == "low":
@@ -637,6 +639,9 @@ def port_evidence(port: dict[str, Any]) -> str:
         parts.append("DisplayPort")
     if port.get("usb_superspeed_active") and not speed:
         parts.append("SuperSpeed lanes")
+
+    if port_state(port) == "Connected" and not assessment.get("has_cable_e_marker"):
+        parts.append("cable identity hidden")
 
     if not parts:
         signals = assessment.get("signals") or []

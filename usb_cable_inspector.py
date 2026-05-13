@@ -706,6 +706,16 @@ def summarize_macos_capacity(ports: list[dict[str, Any]]) -> dict[str, Any]:
             f"Cable e-marker identity is exposed on port(s) {port_label}; this is the strongest OS-visible cable evidence."
         )
     else:
+        if connected_ports:
+            labels = ", ".join(
+                str(port.get("port_number"))
+                for port in connected_ports
+                if port.get("port_number") is not None
+            )
+            signals.append(
+                "USB-C connection is visible"
+                f" on port(s) {labels or 'unknown'}, but cable identity is not exposed to macOS."
+            )
         limitations.append(
             "No cable e-marker VDOs were exposed, so true maximum speed and wattage remain inferred from observed behavior."
         )
@@ -1109,7 +1119,7 @@ def format_port(port: dict[str, Any]) -> str:
     lines.append(f"Active transports: {fmt_list(port.get('active_transports'))}")
     lines.append(f"Provisioned transports: {fmt_list(port.get('provisioned_transports'))}")
     lines.append(f"SuperSpeed active: {yes_no(port.get('usb_superspeed_active'))}")
-    lines.append(f"Active cable: {yes_no(port.get('active_cable'))}")
+    lines.append(f"Active/electronically active cable flag: {yes_no(port.get('active_cable'))}")
     lines.append(f"Optical cable: {yes_no(port.get('optical_cable'))}")
 
     tb = port.get("thunderbolt_usb4")

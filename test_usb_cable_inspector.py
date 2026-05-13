@@ -108,6 +108,29 @@ class IoregParsingTests(unittest.TestCase):
         self.assertFalse(summary["has_cable_e_marker"])
         self.assertIn("No active USB-C connection", summary["signals"][0])
 
+    def test_macos_capacity_summary_distinguishes_connection_from_hidden_cable_identity(self):
+        summary = inspector.summarize_macos_capacity(
+            [
+                {
+                    "port_number": 1,
+                    "connected": True,
+                    "description": "Left USB-C",
+                    "pd_components": [{"kind": "connected_partner", "address": "SOP"}],
+                    "usb_devices": [
+                        {
+                            "name": "Phone",
+                            "usb_speed": {"code": 2, "name": "High Speed", "rate": "480 Mb/s"},
+                        }
+                    ],
+                    "power_sources": [],
+                    "capacity_assessment": {"status": "connected"},
+                }
+            ]
+        )
+
+        self.assertEqual(summary["confidence"], "medium")
+        self.assertIn("cable identity is not exposed", " ".join(summary["signals"]))
+
 
 if __name__ == "__main__":
     unittest.main()
