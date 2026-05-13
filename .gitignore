@@ -5,9 +5,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .playwright-mcp/
+.venv-build/
 .coverage
 dist/
 build/
+artifacts/
 *.egg-info/
 .DS_Store
 .idea/

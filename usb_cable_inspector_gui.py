@@ -15,6 +15,7 @@ import json
 import platform
 import sys
 import threading
+import time
 import traceback
 import urllib.parse
 import webbrowser
@@ -22,6 +23,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import usb_cable_inspector as inspector
+
+
+PACKAGED_IDLE_TIMEOUT_SECONDS = 30 * 60
 
 
 HTML = r"""<!doctype html>
@@ -322,6 +326,7 @@ HTML = r"""<!doctype html>
       <label>Every <input type="number" id="interval" min="1" max="30" value="2"> s</label>
       <label><input type="checkbox" id="raw"> Raw</label>
       <button id="export">Export JSON</button>
+      <button id="quit">Quit typeC</button>
     </div>
   </header>
 
@@ -379,6 +384,7 @@ HTML = r"""<!doctype html>
       interval: document.getElementById("interval"),
       raw: document.getElementById("raw"),
       exportButton: document.getElementById("export"),
+      quitButton: document.getElementById("quit"),
       headline: document.getElementById("headline"),
       confidence: document.getElementById("confidence"),
       timestamp: document.getElementById("timestamp"),
@@ -392,6 +398,16 @@ HTML = r"""<!doctype html>
 
     function setStatus(text) {
       el.status.textContent = text;
+    }
+
+    function disableControls() {
+      for (const control of [el.refresh, el.auto, el.interval, el.raw, el.exportButton, el.quitButton]) {
+        control.disabled = true;
+      }
+      if (state.timer) {
+        clearInterval(state.timer);
+        state.timer = null;
+      }
     }
 
     function renderList(target, items) {
@@ -518,11 +534,23 @@ HTML = r"""<!doctype html>
       URL.revokeObjectURL(url);
     }
 
+    async function quitTypeC() {
+      setStatus("Quitting typeC...");
+      disableControls();
+      try {
+        await fetch("/api/shutdown", { method: "POST", cache: "no-store" });
+      } catch (_error) {
+        // The server may close before the browser receives the response.
+      }
+      setStatus("typeC stopped. You can close this tab.");
+    }
+
     el.refresh.addEventListener("click", refresh);
     el.auto.addEventListener("change", configureAutoRefresh);
     el.interval.addEventListener("change", configureAutoRefresh);
     el.raw.addEventListener("change", refresh);
     el.exportButton.addEventListener("click", exportJson);
+    el.quitButton.addEventListener("click", quitTypeC);
 
     refresh();
   </script>
@@ -660,10 +688,39 @@ def make_payload(include_raw: bool = False) -> dict[str, Any]:
     }
 
 
+class TypeCServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        request_handler_class: type[BaseHTTPRequestHandler],
+        idle_timeout_seconds: int = 0,
+    ) -> None:
+        super().__init__(server_address, request_handler_class)
+        self.idle_timeout_seconds = idle_timeout_seconds
+        self.shutdown_requested = False
+        self._last_request_at = time.monotonic()
+        self._activity_lock = threading.Lock()
+
+    def touch(self) -> None:
+        with self._activity_lock:
+            self._last_request_at = time.monotonic()
+
+    def idle_for(self) -> float:
+        with self._activity_lock:
+            return time.monotonic() - self._last_request_at
+
+    def request_shutdown(self) -> None:
+        self.shutdown_requested = True
+        self.shutdown()
+
+
 class TypeCRequestHandler(BaseHTTPRequestHandler):
-    server_version = "typeC-gui/0.2"
+    server_version = "typeC-gui/0.3"
 
     def do_GET(self) -> None:
+        self.touch_server()
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/":
             self.send_html(HTML)
@@ -675,6 +732,18 @@ class TypeCRequestHandler(BaseHTTPRequestHandler):
             self.send_empty()
         else:
             self.send_json({"error": "Not found"}, status=404)
+
+    def do_POST(self) -> None:
+        self.touch_server()
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/shutdown":
+            self.send_shutdown()
+        else:
+            self.send_json({"error": "Not found"}, status=404)
+
+    def touch_server(self) -> None:
+        if isinstance(self.server, TypeCServer):
+            self.server.touch()
 
     def send_snapshot(self, query: str) -> None:
         params = urllib.parse.parse_qs(query)
@@ -715,6 +784,11 @@ class TypeCRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
+    def send_shutdown(self) -> None:
+        self.send_json({"ok": True, "message": "typeC is shutting down."})
+        if isinstance(self.server, TypeCServer):
+            threading.Thread(target=self.server.request_shutdown, daemon=True).start()
+
     def log_message(self, _format: str, *_args: Any) -> None:
         return
 
@@ -724,16 +798,43 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default="127.0.0.1", help="Host for the local GUI server.")
     parser.add_argument("--port", type=int, default=8765, help="Port for the local GUI server.")
     parser.add_argument("--no-open", action="store_true", help="Do not open the browser automatically.")
+    parser.add_argument(
+        "--idle-timeout",
+        type=int,
+        default=None,
+        help="Seconds without browser activity before the GUI server exits. Defaults to 30 minutes in packaged apps and disabled when run from source.",
+    )
     return parser
 
 
-def create_server(host: str, port: int) -> ThreadingHTTPServer:
+def default_idle_timeout_seconds(frozen: bool | None = None) -> int:
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    return PACKAGED_IDLE_TIMEOUT_SECONDS if frozen else 0
+
+
+def create_server(host: str, port: int, idle_timeout_seconds: int = 0) -> TypeCServer:
     try:
-        return ThreadingHTTPServer((host, port), TypeCRequestHandler)
+        return TypeCServer((host, port), TypeCRequestHandler, idle_timeout_seconds=idle_timeout_seconds)
     except OSError as exc:
         if port != 0 and exc.errno == errno.EADDRINUSE:
-            return ThreadingHTTPServer((host, 0), TypeCRequestHandler)
+            return TypeCServer((host, 0), TypeCRequestHandler, idle_timeout_seconds=idle_timeout_seconds)
         raise
+
+
+def start_idle_monitor(server: TypeCServer) -> None:
+    if server.idle_timeout_seconds <= 0:
+        return
+
+    def monitor() -> None:
+        interval = max(1, min(30, server.idle_timeout_seconds // 4))
+        while not server.shutdown_requested:
+            time.sleep(interval)
+            if server.idle_for() >= server.idle_timeout_seconds:
+                server.request_shutdown()
+                return
+
+    threading.Thread(target=monitor, daemon=True).start()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -744,12 +845,19 @@ def main(argv: list[str] | None = None) -> int:
         print("The GUI is macOS-focused. On Windows, use windows_usb_cable_inspector.py.", file=sys.stderr)
         return 2
 
-    server = create_server(args.host, args.port)
+    idle_timeout = args.idle_timeout if args.idle_timeout is not None else default_idle_timeout_seconds()
+    server = create_server(args.host, args.port, idle_timeout_seconds=idle_timeout)
+    start_idle_monitor(server)
     host, port = server.server_address[:2]
     url = f"http://{host}:{port}/"
     print(f"typeC GUI running at {url}")
     if args.port != 0 and port != args.port:
         print(f"Port {args.port} was busy, so typeC picked {port} instead.")
+    if idle_timeout > 0:
+        if idle_timeout >= 60:
+            print(f"typeC will exit after {idle_timeout // 60} minutes without browser activity.")
+        else:
+            print(f"typeC will exit after {idle_timeout} seconds without browser activity.")
     print("Press Ctrl-C to stop.")
 
     if not args.no_open:

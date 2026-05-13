@@ -14,6 +14,18 @@ The Windows implementation is included and useful, but it is best-effort. When W
 
 Both tools separate **observed negotiated capability** from **true cable maximum rating**. That distinction matters because many passive USB-C cables do not identify themselves to the operating system.
 
+## Easiest macOS Install
+
+For common users, use the packaged app from GitHub Releases:
+
+1. Download `typeC-vX.Y.Z-macOS.dmg` from the latest release.
+2. Open the disk image.
+3. Double-click `typeC.app`.
+
+No Python or terminal is required for the packaged app.
+
+Current release builds are unsigned unless the maintainer signs them with Apple Developer ID credentials before publishing. If macOS blocks first launch, Control-click `typeC.app`, choose **Open**, then confirm once. A signed and notarized build is the planned lowest-friction distribution path.
+
 ## macOS GUI
 
 Run the GUI:
@@ -132,13 +144,30 @@ For macOS-only validation:
 python3 -m unittest test_usb_cable_inspector.py test_usb_cable_inspector_gui.py
 ```
 
+## Build the macOS App
+
+Install the packaging dependency and build local app artifacts:
+
+```bash
+python3 -m pip install -r requirements-build.txt
+scripts/build_macos_app.sh local
+```
+
+The build writes:
+
+- `artifacts/typeC-local-macOS.dmg`
+- `artifacts/typeC-local-macOS-app.zip`
+- `artifacts/typeC-local-macOS.sha256`
+
 ## CI/CD
 
 GitHub Actions runs macOS primary validation on every push to `main` and on pull requests. The macOS job compiles the GUI and inspector engine, then runs the macOS test suite on Python 3.11 and 3.12.
 
 Secondary compatibility jobs compile both scripts and run the Windows helper tests on Linux and Windows. Those checks are intentionally non-blocking.
 
-Pushing a semantic version tag such as `v0.1.0` runs the release workflow. Releases are gated by macOS validation, then a ZIP source bundle and SHA-256 checksum are published to GitHub Releases.
+The CI workflow also builds a macOS `.app` and `.dmg` artifact so packaging failures are caught before release.
+
+Pushing a semantic version tag such as `v0.3.0` runs the release workflow. Releases are gated by macOS validation, then a macOS app ZIP, macOS DMG, source ZIP, and SHA-256 checksums are published to GitHub Releases.
 
 ## License
 

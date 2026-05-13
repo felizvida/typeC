@@ -71,6 +71,10 @@ class UsbCableInspectorGuiModelTests(unittest.TestCase):
         self.assertFalse(gui.parse_bool(["0"]))
         self.assertFalse(gui.parse_bool([]))
 
+    def test_default_idle_timeout_only_applies_to_packaged_app(self):
+        self.assertEqual(gui.default_idle_timeout_seconds(frozen=False), 0)
+        self.assertEqual(gui.default_idle_timeout_seconds(frozen=True), 30 * 60)
+
 
 if __name__ == "__main__":
     unittest.main()
