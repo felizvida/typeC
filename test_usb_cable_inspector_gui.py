@@ -45,9 +45,11 @@ class UsbCableInspectorGuiModelTests(unittest.TestCase):
 
         self.assertEqual(model["headline"], "Connection detected; cable identity hidden")
         self.assertEqual(model["confidence"], "medium")
+        self.assertEqual(model["metrics"][2]["value"], "Hidden")
         self.assertEqual(model["ports"][0]["state"], "Connected")
         self.assertIn("SuperSpeed 5 Gb/s", model["ports"][0]["evidence"])
         self.assertIn("cable identity hidden", model["ports"][0]["evidence"])
+        self.assertIn("identity hidden", [chip["label"] for chip in model["ports"][0]["chips"]])
         self.assertIn("Recommendation", text)
 
     def test_capacity_headline_reports_cable_identity(self):

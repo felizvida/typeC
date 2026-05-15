@@ -37,16 +37,21 @@ HTML = r"""<!doctype html>
   <style>
     :root {
       color-scheme: light;
-      --bg: #f6f7f9;
+      --bg: #f4f6f8;
       --panel: #ffffff;
       --ink: #16202a;
       --muted: #657282;
       --border: #d8dee7;
+      --soft-border: #edf0f4;
       --accent: #235fd6;
+      --accent-soft: #edf3ff;
       --good: #13734d;
+      --good-soft: #e3f5ed;
       --warn: #9a6700;
+      --warn-soft: #fff5d6;
       --bad: #b42318;
-      --shadow: 0 1px 2px rgba(22, 32, 42, 0.08);
+      --bad-soft: #fdeceb;
+      --shadow: 0 1px 2px rgba(22, 32, 42, 0.08), 0 10px 28px rgba(22, 32, 42, 0.04);
     }
 
     * { box-sizing: border-box; }
@@ -54,6 +59,7 @@ HTML = r"""<!doctype html>
     body {
       margin: 0;
       min-height: 100vh;
+      overflow-x: hidden;
       background: var(--bg);
       color: var(--ink);
       font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -73,11 +79,21 @@ HTML = r"""<!doctype html>
       z-index: 3;
     }
 
+    .brand {
+      display: grid;
+      gap: 2px;
+    }
+
     h1 {
       margin: 0;
       font-size: 18px;
       font-weight: 700;
       letter-spacing: 0;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 12px;
     }
 
     button, input {
@@ -159,11 +175,18 @@ HTML = r"""<!doctype html>
       margin-bottom: 12px;
     }
 
+    .assessment-copy {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+
     h2 {
       margin: 0;
-      font-size: 20px;
+      font-size: 22px;
       font-weight: 750;
       letter-spacing: 0;
+      overflow-wrap: anywhere;
     }
 
     .timestamp {
@@ -191,7 +214,48 @@ HTML = r"""<!doctype html>
     .badge.low { background: #fff2cc; color: var(--warn); }
     .badge.none { background: #fde8e6; color: var(--bad); }
 
-    .summary-grid {
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 8px 0 14px;
+    }
+
+    .metric {
+      display: grid;
+      gap: 3px;
+      padding: 12px;
+      border: 1px solid var(--soft-border);
+      border-radius: 8px;
+      background: #fbfcfe;
+      min-height: 84px;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .metric-value {
+      font-size: 18px;
+      font-weight: 750;
+      overflow-wrap: anywhere;
+    }
+
+    .metric-detail {
+      color: var(--muted);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .metric.good { border-color: #b9e4d0; background: var(--good-soft); }
+    .metric.warn { border-color: #eed589; background: var(--warn-soft); }
+    .metric.bad { border-color: #f4b7b2; background: var(--bad-soft); }
+    .metric.info { border-color: #c8d8fb; background: var(--accent-soft); }
+
+    .insight-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 14px;
@@ -206,6 +270,12 @@ HTML = r"""<!doctype html>
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0;
+    }
+
+    .summary-block {
+      border-top: 1px solid var(--soft-border);
+      padding-top: 12px;
+      min-width: 0;
     }
 
     ul {
@@ -236,9 +306,9 @@ HTML = r"""<!doctype html>
       border: 1px solid var(--border);
       background: #fff;
       border-radius: 8px;
-      padding: 10px;
+      padding: 12px;
       display: grid;
-      gap: 4px;
+      gap: 8px;
     }
 
     .port-row.active {
@@ -258,6 +328,30 @@ HTML = r"""<!doctype html>
       color: var(--muted);
       font-size: 13px;
     }
+
+    .port-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      padding: 3px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .chip.good { border-color: #b9e4d0; background: var(--good-soft); color: var(--good); }
+    .chip.warn { border-color: #eed589; background: var(--warn-soft); color: var(--warn); }
+    .chip.bad { border-color: #f4b7b2; background: var(--bad-soft); color: var(--bad); }
+    .chip.info { border-color: #c8d8fb; background: var(--accent-soft); color: var(--accent); }
 
     .state {
       font-weight: 700;
@@ -311,7 +405,41 @@ HTML = r"""<!doctype html>
         grid-template-columns: 1fr;
       }
 
-      .summary-grid {
+      .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .insight-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .toolbar {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+
+      .toolbar button,
+      .toolbar label {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .toolbar button {
+        text-align: center;
+      }
+
+      .assessment-head {
+        flex-direction: column;
+      }
+
+      .timestamp {
+        text-align: left;
+      }
+
+      .metrics {
         grid-template-columns: 1fr;
       }
     }
@@ -319,7 +447,10 @@ HTML = r"""<!doctype html>
 </head>
 <body>
   <header>
-    <h1>typeC USB-C Inspector</h1>
+    <div class="brand">
+      <h1>typeC USB-C Inspector</h1>
+      <div class="subtitle">Observed capability and cable identity</div>
+    </div>
     <div class="toolbar">
       <button class="primary" id="refresh">Refresh</button>
       <label><input type="checkbox" id="auto"> Auto</label>
@@ -333,13 +464,14 @@ HTML = r"""<!doctype html>
   <main>
     <section class="assessment">
       <div class="assessment-head">
-        <div>
+        <div class="assessment-copy">
           <h2 id="headline">Loading...</h2>
           <div id="confidence" class="badge">unknown</div>
         </div>
         <div id="timestamp" class="timestamp"></div>
       </div>
-      <div class="summary-grid">
+      <div id="metrics" class="metrics"></div>
+      <div class="insight-grid">
         <div class="summary-block">
           <h3>Evidence</h3>
           <ul id="signals"></ul>
@@ -388,6 +520,7 @@ HTML = r"""<!doctype html>
       headline: document.getElementById("headline"),
       confidence: document.getElementById("confidence"),
       timestamp: document.getElementById("timestamp"),
+      metrics: document.getElementById("metrics"),
       signals: document.getElementById("signals"),
       limitations: document.getElementById("limitations"),
       recommendation: document.getElementById("recommendation"),
@@ -435,6 +568,29 @@ HTML = r"""<!doctype html>
       }
     }
 
+    function renderMetrics(items) {
+      el.metrics.textContent = "";
+      for (const item of items || []) {
+        const card = document.createElement("div");
+        card.className = `metric ${item.tone || ""}`.trim();
+
+        const label = document.createElement("div");
+        label.className = "metric-label";
+        label.textContent = item.label;
+
+        const value = document.createElement("div");
+        value.className = "metric-value";
+        value.textContent = item.value;
+
+        const detail = document.createElement("div");
+        detail.className = "metric-detail";
+        detail.textContent = item.detail || "";
+
+        card.append(label, value, detail);
+        el.metrics.appendChild(card);
+      }
+    }
+
     function render(payload) {
       state.payload = payload;
       const view = payload.view;
@@ -442,6 +598,7 @@ HTML = r"""<!doctype html>
       el.confidence.textContent = view.confidence;
       el.confidence.className = `badge ${view.confidence}`;
       el.timestamp.textContent = view.timestamp;
+      renderMetrics(view.metrics);
       renderList(el.signals, view.signals);
       renderList(el.limitations, view.limitations);
       el.recommendation.textContent = view.recommendation || "None";
@@ -465,7 +622,17 @@ HTML = r"""<!doctype html>
         const evidence = document.createElement("span");
         evidence.textContent = port.evidence;
         meta.append(status, evidence);
-        button.append(title, meta);
+
+        const chips = document.createElement("div");
+        chips.className = "port-chips";
+        for (const chip of port.chips || []) {
+          const item = document.createElement("span");
+          item.className = `chip ${chip.tone || ""}`.trim();
+          item.textContent = chip.label;
+          chips.appendChild(item);
+        }
+
+        button.append(title, chips, meta);
         el.ports.appendChild(button);
       });
 
@@ -569,6 +736,7 @@ def build_view_model(snapshot: dict[str, Any]) -> dict[str, Any]:
         "timestamp": str(snapshot.get("timestamp", "unknown time")),
         "headline": capacity_headline(summary),
         "confidence": str(summary.get("confidence", "unknown")),
+        "metrics": build_summary_metrics(summary),
         "signals": [str(item) for item in summary.get("signals", [])],
         "limitations": [str(item) for item in summary.get("limitations", [])],
         "recommendation": summary.get("recommendation"),
@@ -593,7 +761,79 @@ def capacity_headline(summary: dict[str, Any]) -> str:
     return "USB-C assessment"
 
 
-def build_port_view_model(port: dict[str, Any]) -> dict[str, str]:
+def build_summary_metrics(summary: dict[str, Any]) -> list[dict[str, str]]:
+    connected_count = summary.get("connected_port_count", 0)
+    if not isinstance(connected_count, int):
+        connected_count = 0
+
+    fastest = summary.get("observed_fastest_usb_link")
+    speed_value = "Not observed"
+    speed_detail = "No active USB device speed"
+    speed_tone = "warn"
+    if isinstance(fastest, dict):
+        link = fastest.get("usb_link") or {}
+        device = fastest.get("device") or {}
+        speed_value = str(link.get("rate") or link.get("name") or "Observed")
+        speed_detail = str(device.get("name") or fastest.get("port_description") or "USB device")
+        speed_tone = "info"
+
+    has_marker = bool(summary.get("has_cable_e_marker"))
+    if has_marker:
+        identity_value = "Visible"
+        identity_detail = "Cable e-marker exposed"
+        identity_tone = "good"
+    elif connected_count:
+        identity_value = "Hidden"
+        identity_detail = "Cable rating not proven"
+        identity_tone = "warn"
+    else:
+        identity_value = "Not visible"
+        identity_detail = "No active cable path"
+        identity_tone = "bad"
+
+    confidence = str(summary.get("confidence", "unknown"))
+    confidence_detail = {
+        "strong": "Cable identity evidence",
+        "medium": "Observed negotiation",
+        "low": "Limited OS evidence",
+        "none": "Nothing active",
+    }.get(confidence, "Current assessment")
+    confidence_tone = {
+        "strong": "good",
+        "medium": "info",
+        "low": "warn",
+        "none": "bad",
+    }.get(confidence, "info")
+
+    return [
+        {
+            "label": "Connection",
+            "value": f"{connected_count} active" if connected_count else "None active",
+            "detail": "macOS-visible USB-C attach",
+            "tone": "good" if connected_count else "bad",
+        },
+        {
+            "label": "Observed speed",
+            "value": speed_value,
+            "detail": speed_detail,
+            "tone": speed_tone,
+        },
+        {
+            "label": "Cable identity",
+            "value": identity_value,
+            "detail": identity_detail,
+            "tone": identity_tone,
+        },
+        {
+            "label": "Confidence",
+            "value": confidence,
+            "detail": confidence_detail,
+            "tone": confidence_tone,
+        },
+    ]
+
+
+def build_port_view_model(port: dict[str, Any]) -> dict[str, Any]:
     title = port.get("description") or f"Port {port.get('port_number', '?')}"
     number = port.get("port_number")
     label = f"Port {number}: {title}" if number is not None else str(title)
@@ -601,6 +841,7 @@ def build_port_view_model(port: dict[str, Any]) -> dict[str, str]:
         "label": label,
         "state": port_state(port),
         "evidence": port_evidence(port),
+        "chips": build_port_chips(port),
         "detail": inspector.format_port(port),
     }
 
@@ -649,6 +890,44 @@ def port_evidence(port: dict[str, Any]) -> str:
             return str(signals[0])
         return "No evidence yet"
     return " | ".join(parts)
+
+
+def build_port_chips(port: dict[str, Any]) -> list[dict[str, str]]:
+    assessment = port.get("capacity_assessment") or {}
+    state = port_state(port)
+    chips = [
+        {
+            "label": state,
+            "tone": "good" if state in {"Connected", "USB device"} else "bad",
+        }
+    ]
+
+    speed = assessment.get("observed_fastest_usb_link")
+    if isinstance(speed, dict):
+        rate = speed.get("rate")
+        name = speed.get("name")
+        chips.append({"label": str(rate or name or "USB speed observed"), "tone": "info"})
+    elif port.get("usb_superspeed_active"):
+        chips.append({"label": "SuperSpeed lanes", "tone": "info"})
+
+    if assessment.get("has_cable_e_marker"):
+        chips.append({"label": "e-marker visible", "tone": "good"})
+    elif state == "Connected":
+        chips.append({"label": "identity hidden", "tone": "warn"})
+
+    power = assessment.get("observed_best_power_source_option")
+    if isinstance(power, dict) and power.get("max_power_mw"):
+        chips.append({"label": f"{power['max_power_mw'] / 1000:g} W", "tone": "info"})
+
+    transports = port.get("active_transports") or []
+    if "DisplayPort" in transports:
+        chips.append({"label": "DisplayPort", "tone": "info"})
+    elif "USB2" in transports:
+        chips.append({"label": "USB2 active", "tone": "info"})
+    elif "USB3" in transports:
+        chips.append({"label": "USB3 active", "tone": "info"})
+
+    return chips
 
 
 def format_overall_text(model: dict[str, Any]) -> str:
@@ -722,7 +1001,7 @@ class TypeCServer(ThreadingHTTPServer):
 
 
 class TypeCRequestHandler(BaseHTTPRequestHandler):
-    server_version = "typeC-gui/0.3"
+    server_version = "typeC-gui/0.4"
 
     def do_GET(self) -> None:
         self.touch_server()

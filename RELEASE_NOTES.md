@@ -1,13 +1,13 @@
-# typeC v0.3.1
+# typeC v0.4.0
 
-Cable-detection wording fix for `typeC`.
+UI/UX polish release for `typeC`.
 
 ## Highlights
 
-- Clarifies the common case where macOS detects a connected phone, dock, SSD, or charger through the cable, but does not expose the cable's own e-marker identity.
-- Updates the GUI headline to report **connection detected; cable identity hidden** instead of leaving users to infer whether anything was detected.
-- Updates the CLI summary with an explicit "USB-C connection is visible" signal when cable identity is hidden.
-- Renames the low-level active-cable field in port details to avoid implying that no cable is plugged in.
+- Adds first-screen metric tiles for connection count, observed speed, cable identity, and confidence.
+- Adds chip-style port cards so users can scan speed, power, alternate mode, and hidden identity status faster.
+- Improves visual hierarchy, spacing, and color states while keeping the no-dependency local browser GUI.
+- Tightens narrow-screen layout so toolbar controls and long status text behave better on small windows.
 
 ## Known Limitations
 
